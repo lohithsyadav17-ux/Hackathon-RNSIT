@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AI-powered Code Review Co-Pilot — detect bugs, security issues, and code smells instantly with AI." />
+  <title>CodePilot AI — Intelligent Code Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+<!-- ═══════════ HEADER ═══════════ -->
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-icon">⚡</span>
+      <span class="logo-text">CodePilot <span class="logo-accent">AI</span></span>
+    </div>
+    <div class="header-center">
+      <label class="agentic-toggle" id="agenticToggleLabel" title="Route analysis through n8n agentic workflow">
+        <input type="checkbox" id="agenticToggle" />
+        <span class="toggle-track">
+          <span class="toggle-thumb"></span>
+        </span>
+        <span class="toggle-label">⚡ Agentic Mode</span>
+        <span class="n8n-badge" id="n8nBadge">🤖 n8n Orchestrated</span>
+      </label>
+    </div>
+    <div class="header-badge">
+      <span class="badge-dot"></span>
+      Powered by Groq AI
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════ HERO ═══════════ -->
+<section class="hero">
+  <p class="hero-eyebrow">🤖 Agentic AI Code Review</p>
+  <h1 class="hero-title">Find Bugs Before<br/><span class="gradient-text">Production Does</span></h1>
+  <p class="hero-sub">Paste any code. Our 4-step AI agent detects bugs, security flaws, and code smells — with instant fix suggestions.</p>
+</section>
+
+<!-- ═══════════ MAIN APP ═══════════ -->
+<main class="app-container">
+
+  <!-- Left: Input Panel -->
+  <section class="panel input-panel">
+    <div class="panel-header">
+      <div class="input-tabs">
+        <button class="mode-tab active" data-mode="snippet">Snippet</button>
+        <button class="mode-tab" data-mode="github">GitHub Repo</button>
+        <button class="mode-tab" data-mode="zip">ZIP Upload</button>
+      </div>
+      <div class="sample-btns" id="snippetControls">
+        <select id="languageSelect" class="lang-select">
+          <option value="Auto-detect">Auto-detect</option>
+          <option value="Python">Python</option>
+          <option value="JavaScript">JavaScript</option>
+          <option value="TypeScript">TypeScript</option>
+          <option value="Java">Java</option>
+          <option value="C++">C++</option>
+          <option value="Go">Go</option>
+        </select>
+        <button class="btn-sample" id="sampleBtn0">Python</button>
+        <button class="btn-sample" id="sampleBtn1">JavaScript</button>
+        <button class="btn-sample" id="sampleBtn2">Mixed</button>
+      </div>
+    </div>
+
+    <div class="tab-content" id="mode-snippet" style="display: flex; flex-direction: column; flex: 1; height: 100%;">
+      <div class="editor-wrapper">
+        <div class="line-numbers" id="lineNumbers">1</div>
+        <textarea
+          id="codeInput"
+          class="code-editor"
+          placeholder="# Paste your code here...
+  # Or click a sample button above to load demo code"
+          spellcheck="false"
+          autocomplete="off"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="tab-content hidden" id="mode-github" style="padding: 20px; flex: 1;">
+      <h3 style="color: var(--text-primary); margin-bottom: 8px;">Scan GitHub Repository</h3>
+      <p style="color: var(--text-secondary); margin-bottom: 16px; font-size: 0.9rem;">Paste a public GitHub link to automatically clone and scan the codebase.</p>
+      <input type="text" id="githubInput" class="repo-input" placeholder="https://github.com/owner/repository" style="width: 100%; padding: 12px; background: #0d0f14; border: 1px solid var(--border); color: #fff; border-radius: 6px;" />
+    </div>
+
+    <div class="tab-content hidden" id="mode-zip" style="padding: 20px; flex: 1;">
+      <h3 style="color: var(--text-primary); margin-bottom: 8px;">Upload Project ZIP</h3>
+      <p style="color: var(--text-secondary); margin-bottom: 16px; font-size: 0.9rem;">Upload a `.zip` of your source code to scan it locally.</p>
+      <div id="zipDropzone" style="border: 2px dashed var(--border); padding: 40px 20px; text-align: center; border-radius: 6px; cursor: pointer; transition: 0.2s; background: rgba(255,255,255,0.02);">
+        <div style="font-size: 2rem; margin-bottom: 10px;">📁</div>
+        <div style="color: var(--text-primary); font-weight: 500;">Click to select or drag ZIP here</div>
+        <input type="file" id="zipInput" accept=".zip" style="display: none;" />
+      </div>
+      <div id="zipSelectedFile" style="margin-top: 10px; color: var(--green-hi); font-size: 0.9rem; text-align: center;"></div>
+    </div>
+
+    <div class="execution-panel hidden" id="execPanel" style="background:#0d0f14; border-top:1px solid var(--border); padding:10px; color:var(--text-code); font-family:var(--font-mono); font-size:0.8rem; overflow-y:auto; max-height:200px;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-weight:bold; color:var(--text-secondary)">
+            <span>Terminal Output</span>
+            <button onclick="document.getElementById('execPanel').classList.add('hidden')" style="background:none;border:none;color:white;cursor:pointer">✖</button>
+        </div>
+        <pre id="execOutput" style="white-space:pre-wrap; margin:0;"></pre>
+    </div>
+
+    <div class="input-footer">
+      <span class="char-count" id="charCount">0 characters</span>
+      <div class="input-actions">
+        <button class="btn-run" id="runCodeBtn" style="font-family:var(--font-sans);font-size:0.82rem;padding:8px 16px;border-radius:var(--radius-sm);border:none;background:linear-gradient(135deg,var(--green-hi) 0%,#2ea043 100%);color:#000;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;">▶ Run</button>
+        <button class="btn-clear" id="clearBtn">Clear</button>
+        <button class="btn-analyze" id="analyzeBtn">
+          <span class="btn-icon">🔍</span>
+          <span class="btn-text">Analyze Code</span>
+          <span class="kbd-hint">Ctrl+Enter</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right: Output Panel -->
+  <section class="panel output-panel" id="outputPanel">
+
+    <!-- Initial state -->
+    <div class="output-empty" id="emptyState">
+      <div class="empty-icon">🛡️</div>
+      <p class="empty-title">Ready to Analyze</p>
+      <p class="empty-sub">Paste code on the left and click <strong>Analyze Code</strong> to begin.</p>
+      <div class="agent-steps-preview">
+        <div class="step-preview">Step 1 · Understand Intent</div>
+        <div class="step-preview">Step 2 · Detect Issues</div>
+        <div class="step-preview">Step 3 · Classify Severity</div>
+        <div class="step-preview">Step 4 · Generate Fixes</div>
+      </div>
+    </div>
+
+    <!-- Loading state -->
+    <div class="output-loading hidden" id="loadingState">
+      <div class="agent-pipeline">
+        <div class="pipeline-title">🤖 AI Agent Running</div>
+        <div class="pipeline-steps">
+          <div class="pipe-step" id="step1">
+            <div class="step-spinner"></div>
+            <span>Understanding code intent...</span>
+          </div>
+          <div class="pipe-step pipe-step--waiting" id="step2">
+            <div class="step-spinner"></div>
+            <span>Detecting issues...</span>
+          </div>
+          <div class="pipe-step pipe-step--waiting" id="step3">
+            <div class="step-spinner"></div>
+            <span>Classifying severity...</span>
+          </div>
+          <div class="pipe-step pipe-step--waiting" id="step4">
+            <div class="step-spinner"></div>
+            <span>Generating fixes...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results Dashboard (Multi-file) -->
+    <div class="output-dashboard hidden" id="dashboardState" style="padding: 24px; display: flex; flex-direction: column; height: 100%;">
+      <div class="dashboard-header" style="margin-bottom: 24px; text-align: center;">
+        <h2 style="color: white; font-size: 1.5rem; margin-bottom: 8px;">Codebase Audit Complete</h2>
+        <p style="color: var(--text-secondary);" id="dashboardSub">Scanned X files. Found Y high-severity issues.</p>
+      </div>
+      <div class="file-list" id="dashboardFileList" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+        <!-- Injected via JS -->
+      </div>
+    </div>
+
+    <!-- Results (Single file) -->
+    <div class="output-results hidden" id="resultsState">
+      <div style="padding: 10px 24px; border-bottom: 1px solid var(--border);">
+        <button id="backToDashboardBtn" class="hidden" style="background: none; border: none; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 500;">
+          <span style="font-size: 1.1rem;">←</span> Back to Audit Overview
+        </button>
+      </div>
+
+      <!-- Meta bar -->
+      <div class="meta-bar" id="metaBar"></div>
+
+      <!-- AI Summary Card -->
+      <div class="summary-card hidden" id="summaryCard">
+        <div class="summary-icon">✨</div>
+        <div class="summary-text" id="summaryText"></div>
+      </div>
+
+      <!-- Tabs Header -->
+      <div class="results-header">
+        <div class="tabs">
+          <button class="tab active" data-tab="bugs" id="tabBugs">🐛 Bugs <span class="tab-count" id="countBugs">0</span></button>
+          <button class="tab" data-tab="security" id="tabSecurity">🔒 Security <span class="tab-count" id="countSecurity">0</span></button>
+          <button class="tab" data-tab="smells" id="tabSmells">💨 Smells <span class="tab-count" id="countSmells">0</span></button>
+          <button class="tab" data-tab="suggestions" id="tabSuggestions">💡 Suggestions <span class="tab-count" id="countSuggestions">0</span></button>
+          <button class="tab" data-tab="tests" id="tabTests" style="border-left:1px solid var(--border); margin-left:8px; padding-left:12px;">🧪 Tests <span class="tab-count" style="background:var(--accent);color:#fff">AI</span></button>
+        </div>
+        <div class="header-actions">
+          <button class="btn-apply hidden" id="applyFixBtn">✨ Apply All Fixes</button>
+          <button class="btn-export hidden" id="exportBtn">Export Report</button>
+        </div>
+      </div>
+
+      <!-- Tab content -->
+      <div class="tab-content" id="tabContent"></div>
+    </div>
+
+    <!-- Error state -->
+    <div class="output-error hidden" id="errorState">
+      <div class="error-icon">⚠️</div>
+      <p class="error-msg" id="errorMsg">Something went wrong.</p>
+      <button class="btn-retry" id="retryBtn">Try Again</button>
+    </div>
+
+      <!-- n8n Execution Output Panel (shown when agentic mode returns execution data) -->
+      <div class="n8n-exec-panel hidden" id="n8nExecPanel">
+        <div class="n8n-exec-header">
+          <span class="n8n-exec-icon">⚡</span>
+          <span class="n8n-exec-title">n8n Pipeline — Code Execution Output</span>
+          <span class="n8n-exec-status" id="n8nExecStatus"></span>
+          <button class="n8n-exec-close" onclick="document.getElementById('n8nExecPanel').classList.add('hidden')">✖</button>
+        </div>
+        <pre class="n8n-exec-output" id="n8nExecOutput"></pre>
+      </div>
+
+  </section>
+</main>
+
+<!-- History Panel -->
+<div class="history-panel hidden" id="historyPanel">
+  <div class="history-title">Recent Analyses</div>
+  <div class="history-chips" id="historyChips"></div>
+</div>
+
+<!-- Time saved toast -->
+<div class="toast hidden" id="timeSavedToast">
+  <span class="toast-icon">⏰</span>
+  <span class="toast-msg" id="toastMsg"></span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-java.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-cpp.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-go.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/5.1.0/diff.min.js"></script>
+<script src="/static/script.js"></script>
+</body>
+</html>

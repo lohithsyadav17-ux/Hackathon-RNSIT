@@ -1,0 +1,123 @@
+{
+  "name": "CodePilot AI — Agentic Analysis Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "codepilot-analyze",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Webhook — Receive Code",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "codepilot-analyze"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GROQ_API_KEY_HERE"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'llama-3.3-70b-versatile', messages: [{ role: 'system', content: 'You are a senior software engineer. Analyze the code for bugs, security vulnerabilities, and code smells. Return ONLY a raw JSON object with keys: language, summary, bugs, security, smells, suggestions, fix_code. Each issue has: title, description, severity, line, old_code, fix. CRITICAL: You MUST preserve all newlines and indentation in your code snippets and fix_code by using standard JSON escape sequences (\\\\n). DO NOT output literal newlines in strings. Use double quotes (\") for all JSON keys and string values.' }, { role: 'user', content: 'Language: ' + ($json.body.language || 'Auto-detect') + '\\n\\nCode:\\n' + $json.body.code }], temperature: 0.2, max_tokens: 4096, response_format: { type: 'json_object' } } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-groq",
+      "name": "Groq AI — Code Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ce.judge0.com/submissions?base64_encoded=false&wait=true",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { source_code: $('Webhook — Receive Code').item.json.body.code, language_id: (($('Webhook — Receive Code').item.json.body.language || '').toLowerCase().includes('javascript') ? 63 : ($('Webhook — Receive Code').item.json.body.language || '').toLowerCase().includes('java') ? 62 : ($('Webhook — Receive Code').item.json.body.language || '').toLowerCase().includes('c++') ? 54 : ($('Webhook — Receive Code').item.json.body.language || '').toLowerCase().includes('go') ? 60 : 71), stdin: '' } }}",
+        "options": {
+          "timeout": 30000,
+          "continueOnFail": true
+        }
+      },
+      "id": "node-judge0",
+      "name": "Judge0 — Execute Code",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ─── Merge Groq AI analysis + Judge0 execution output ───\n\nconst webhookData = $('Webhook — Receive Code').item.json.body;\nconst groqResponse = $('Groq AI — Code Analysis').item.json;\nconst judge0Response = $('Judge0 — Execute Code').item.json;\n\nlet analysis = {};\ntry {\n  const rawContent = groqResponse.choices[0].message.content;\n  analysis = JSON.parse(rawContent);\n} catch (e) {\n  analysis = {\n    language: webhookData.language || 'Unknown',\n    summary: 'AI analysis complete.',\n    bugs: [], security: [], smells: [], suggestions: []\n  };\n}\n\nlet executionOutput = 'Code execution unavailable (Judge0 limit).';\nlet executionStatus = 'skipped';\n\nif (judge0Response && judge0Response.status) {\n  const stdout = judge0Response.stdout || '';\n  const stderr = judge0Response.stderr || '';\n  const compileOut = judge0Response.compile_output || '';\n  executionStatus = judge0Response.status.description || 'Unknown';\n  executionOutput = '';\n  if (stdout) executionOutput += 'STDOUT:\\n' + stdout;\n  if (stderr) executionOutput += '\\nSTDERR:\\n' + stderr;\n  if (compileOut) executionOutput += '\\nCOMPILE OUTPUT:\\n' + compileOut;\n  if (!executionOutput.trim()) executionOutput = 'No output produced.';\n}\n\nconst bugs = analysis.bugs || [];\nconst security = analysis.security || [];\nconst smells = analysis.smells || [];\nconst suggestions = analysis.suggestions || [];\nconst totalIssues = bugs.length + security.length + smells.length;\n\nconst result = {\n  language: analysis.language || webhookData.language || 'Unknown',\n  summary: analysis.summary || 'Agentic analysis complete.',\n  bugs, security, smells, suggestions,\n  fix_code: analysis.fix_code || null,\n  execution: { output: executionOutput, status: executionStatus, orchestrated_by: 'n8n' },\n  meta: {\n    total_issues: totalIssues,\n    minutes_saved: Math.max(5, totalIssues * 12),\n    analysis_time_ms: 0,\n    language: analysis.language || webhookData.language || 'Unknown',\n    summary: analysis.summary || 'Agentic analysis complete.',\n    pipeline: 'n8n → Groq llama-3.3-70b → Judge0',\n    orchestrated_by: 'n8n'\n  }\n};\n\nreturn { json: result };\n"
+      },
+      "id": "node-merge",
+      "name": "Merge — Combine Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              { "name": "Content-Type", "value": "application/json" },
+              { "name": "Access-Control-Allow-Origin", "value": "*" }
+            ]
+          }
+        }
+      },
+      "id": "node-respond",
+      "name": "Respond — Return to Flask",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    }
+  ],
+  "connections": {
+    "Webhook — Receive Code": {
+      "main": [[{ "node": "Groq AI — Code Analysis", "type": "main", "index": 0 }]]
+    },
+    "Groq AI — Code Analysis": {
+      "main": [[{ "node": "Judge0 — Execute Code", "type": "main", "index": 0 }]]
+    },
+    "Judge0 — Execute Code": {
+      "main": [[{ "node": "Merge — Combine Results", "type": "main", "index": 0 }]]
+    },
+    "Merge — Combine Results": {
+      "main": [[{ "node": "Respond — Return to Flask", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "codepilot-v6",
+  "meta": { "templateCredsSetupCompleted": true, "n8nVersion": "1.0.0" },
+  "tags": ["codepilot", "hackathon", "agentic"]
+}
